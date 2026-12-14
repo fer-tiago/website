@@ -5,4 +5,4 @@ tags:
   - art
 cover_image: https://images.tiagoferreira.work/nossocao/loss%20(5).png
 ---
-Digital drawing and collage representing the use of a "dog soundboard" and the subsequent understanding of complex human emotions
+Digital drawing, collage and scans
