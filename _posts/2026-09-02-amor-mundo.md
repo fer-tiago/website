@@ -5,4 +5,4 @@ tags:
   - art
 cover_image: https://images.tiagoferreira.work/cs/loss%20(4).png
 ---
-Digital drawing representing the international love and connection facilitated by online gaming matchmaking systems. Inspired by "Counter-Strike".
+Digital drawing and scans. Inspired by the game "Counter-Strike".
