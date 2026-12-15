@@ -1,6 +1,6 @@
 ---
 title: Entre Disaine A Gaiola
-date: 2025-07-23
+date: 2025-07-31
 tags:
   - design
 cover_image: https://images.tiagoferreira.work/entredisaine/gaiola1.gif
