@@ -292,6 +292,7 @@ font-weight: 600;
     max-height: 80vh;
     transform: translateX(-50%);
     margin: 50px 0 50px 50%;
+    pointer-events: none;
 }
 .post-body p {
   width: fit-content;
