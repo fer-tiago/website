@@ -16,587 +16,254 @@ body {
     <div id="intro-message">
         Click to enter
     </div>
-    <label id="music-label">        
+    <label id="music-label">
         Music?
         <input type="checkbox" id="music-checkbox" checked>
     </label>
 </div>
 
 <div class="gallery-grid" id="gallery">
-
-{% assign posts = site.posts | sort: "date" | reverse %}
-
-{% for post in posts %}
+{% for post in site.posts %}
     <a
         class="image-slice"
         href="{{ post.url | relative_url }}"
         data-tags="{{ post.tags | join: ',' }}"
     >
-        <img
-            src="{{ post.cover_image }}"
-            alt="{{ post.title | escape }}"
-        >
+        <img src="{{ post.cover_image }}" alt="{{ post.title | escape }}">
     </a>
 {% endfor %}
-
 </div>
 
 <script>
+const gallery = document.getElementById('gallery');
+const overlay = document.getElementById('intro-overlay');
+const musicCheckbox = document.getElementById('music-checkbox');
 
-// ----------------------------------------
-// MUSIC
-// ----------------------------------------
-
+// musica
 const tracks = [
-
 {% for track in site.music %}
-{
-    title: {{ track.title | jsonify }},
-    artist: {{ track.artist | jsonify }},
-    file: {{ track.file | relative_url | jsonify }}
-},
-{% endfor %}
-
-];
-
-let player = null;
-let currentTrack = null;
-const hasTracks = tracks.length > 0;
-
-// Helper to detect page refresh
-function isPageRefresh() {
-    if (performance.navigation) {
-        return performance.navigation.type === 1;
-    }
-    if (performance.getEntriesByType) {
-        const navEntries = performance.getEntriesByType('navigation');
-        return navEntries.length > 0 && navEntries[0].type === 'reload';
-    }
-    return false;
-}
-
-// Get or pick track (skipped entirely if the music collection is empty)
-if (hasTracks) {
-    const savedTrackIndex = sessionStorage.getItem('currentTrackIndex');
-
-    if (savedTrackIndex !== null && !isPageRefresh() && tracks[savedTrackIndex]) {
-        // Navigating within site — keep same track
-        currentTrack = tracks[savedTrackIndex];
-    } else {
-        // First visit, refresh, or saved track no longer exists — pick random
-        const randomIndex = Math.floor(Math.random() * tracks.length);
-        currentTrack = tracks[randomIndex];
-        sessionStorage.setItem('currentTrackIndex', randomIndex);
-    }
-
-    // Create or reuse player
-    if (window.archivePlayer && window.archiveTrack && window.archiveTrack.file === currentTrack.file) {
-        player = window.archivePlayer;
-    } else {
-        player = new Audio(currentTrack.file);
-        player.loop = true;
-
-        const savedVolume = parseFloat(localStorage.getItem('archiveVolume'));
-        player.volume = (savedVolume >= 0 && savedVolume <= 1) ? savedVolume : 0.2;
-
-        window.archivePlayer = player;
-    }
-
-    window.archiveTrack = currentTrack;
-}
-
-// ----------------------------------------
-// MULTI-TAG FILTERING & TOGGLES (CLEAN URL)
-// ----------------------------------------
-
-// 1. Define your exclusive tags here (lowercase)
-const exclusiveTags = ['photography', 'hidden']; 
-
-// Silently load active tags from background memory instead of the URL
-let activeTags = ['art', 'design'];
-try {
-    const parsedTags = JSON.parse(sessionStorage.getItem('archiveActiveTags'));
-    if (Array.isArray(parsedTags)) activeTags = parsedTags;
-} catch (err) {
-    // Corrupted value in sessionStorage — fall back to the defaults
-}
-
-// 2. Helper function to apply the display changes to the DOM
-// True until the first render (first render snaps instantly, later ones animate)
-let isFirstLoad = true;
-
-function renderGalleryChanges() {
-    document.querySelectorAll('.image-slice').forEach(post => {
-        const postTags = (post.dataset.tags || '')
-            .split(',')
-            .map(t => t.trim().toLowerCase());
-
-        const isExclusivePost = postTags.some(tag => exclusiveTags.includes(tag));
-        let shouldShow = false;
-
-        if (activeTags.length === 0) {
-            shouldShow = !isExclusivePost;
-        } else {
-            shouldShow = activeTags.some(tag => postTags.includes(tag));
-        }
-
-        const isCurrentlyHidden = post.classList.contains('hidden-slice');
-        const willBeHidden = !shouldShow;
-
-        // Clean up any hardcoded display rules from previous versions of the code
-        post.style.display = '';
-
-        if (isFirstLoad) {
-            // ON INITIAL LOAD: Snap instantly to the correct state
-            post.style.setProperty('--delay', '0s');
-            post.style.transitionDuration = '0s';
-            
-            if (willBeHidden) {
-                post.classList.add('hidden-slice');
-            } else {
-                post.classList.remove('hidden-slice');
-            }
-            
-            // Restore normal transition speeds for future clicks
-            setTimeout(() => {
-                post.style.transitionDuration = '';
-            }, 50);
-
-        } else if (isCurrentlyHidden !== willBeHidden) {
-            // ON TAG CLICK: Pass the random delay to CSS variables
-            const randomDelay = (Math.random() * 0.4).toFixed(2);
-            post.style.setProperty('--delay', `${randomDelay}s`);
-            
-            if (willBeHidden) {
-                post.classList.add('hidden-slice');
-            } else {
-                post.classList.remove('hidden-slice');
-            }
-        }
-    });
-
-    isFirstLoad = false;
-
-    // Update the visual states of the links
-    const body = document.body;
-    if (activeTags.length > 0) {
-        body.classList.add('tags-active');
-    } else {
-        body.classList.remove('tags-active');
-    }
-
-    document.querySelectorAll('a[href^="?tag="]').forEach(link => {
-        const linkTag = link.getAttribute('href').replace('?tag=', '').toLowerCase();
-        if (activeTags.includes(linkTag)) {
-            link.classList.add('active-tag');
-        } else {
-            link.classList.remove('active-tag');
-        }
-    });
-}
-    
-function applyTags() {
-    renderGalleryChanges();
-}
-
-// Apply on initial page load
-
-// ----------------------------------------
-// INTERCEPT TAG LINKS
-// ----------------------------------------
-
-document.addEventListener('click', event => {
-    const link = event.target.closest('a');
-    if (!link) return;
-
-    const href = link.getAttribute('href');
-    if (!href || !href.startsWith('?tag=')) return;
-
-    event.preventDefault();
-    
-    link.classList.add('disable-hover');
-    link.addEventListener('mouseleave', () => link.classList.remove('disable-hover'), { once: true });
-    
-    const clickedTag = href.replace('?tag=', '').toLowerCase();
-
-  // 4. TOGGLE LOGIC
-    if (exclusiveTags.includes(clickedTag)) {
-        // Prevent deselecting if it's already the only active tag
-        if (activeTags.length === 1 && activeTags[0] === clickedTag) {
-            return; 
-        }
-        activeTags = [clickedTag];
-    } else {
-        // If clicking a normal tag that is already active
-        if (activeTags.includes(clickedTag)) {
-            // Prevent deselecting if it is the very last active tag
-            if (activeTags.length === 1) {
-                return;
-            }
-            activeTags = activeTags.filter(t => t !== clickedTag);
-        } else {
-            // Clear exclusive tags when selecting a normal tag
-            activeTags = activeTags.filter(t => !exclusiveTags.includes(t));
-            activeTags.push(clickedTag);
-        }
-    }
-
-    // 5. Save state silently in the background (No URL changes!)
-    sessionStorage.setItem('archiveActiveTags', JSON.stringify(activeTags));
-
-    // Run the animation and filter
-    applyTags();
-});
-    
-// ----------------------------------------
-// TEXT SLICES DATA
-// ----------------------------------------
-
-const textSlices = [
-
-   {
-    isPlayer: true,
-
-    trackText:
-        currentTrack ? currentTrack.title + ' — ' + currentTrack.artist : '',
-
-    side: 'left'
-   },
-
-   {% for slice in site.slices %}
     {
-        text1: {{ slice.text_1 | default: "" | jsonify }},
-        link1: {{ slice.link_1 | default: "" | jsonify }},
-
-        text2: {{ slice.text_2 | default: "" | jsonify }},
-        link2: {{ slice.link_2 | default: "" | jsonify }},
-
-        text3: {{ slice.text_3 | default: "" | jsonify }},
-        link3: {{ slice.link_3 | default: "" | jsonify }},
-
-        text4: {{ slice.text_4 | default: "" | jsonify }},
-        link4: {{ slice.link_4 | default: "" | jsonify }},
-
-        side: {{ slice.side | default: "right" | jsonify }}
+        title: {{ track.title | jsonify }},
+        artist: {{ track.artist | jsonify }},
+        file: {{ track.file | relative_url | jsonify }}
     },
-    {% endfor %}
-
+{% endfor %}
 ];
 
-// ----------------------------------------
-// TEXT SLICE HELPERS
-// ----------------------------------------
+// refresh para nova musica
+let trackIndex = sessionStorage.getItem('currentTrackIndex');
+const isReload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
 
-const gallery =
-    document.getElementById('gallery');
-
-const occupiedPositions =
-    new Set();
-
-function createSection(text, link = '') {
-
-    if (!text) return '';
-
-    return `
-        <div class="text-slice-section">
-            ${
-                link
-                    ? `<a href="${link}" class="text-slice-link">${text}</a>`
-                    : text
-            }
-        </div>
-    `;
+if (isReload || !tracks[trackIndex]) {
+    trackIndex = Math.floor(Math.random() * tracks.length);
+    sessionStorage.setItem('currentTrackIndex', trackIndex);
 }
 
-function createTextSlice(data) {
+const track = tracks[trackIndex];
+const player = track ? new Audio(track.file) : null;
 
-    const element = document.createElement('div');
-    element.className = `text-slice ${data.side || 'right'}`;
-
-    if (data.isPlayer) {
-        // Original 3-part music player
-        element.innerHTML = `
-            <div class="text-slice-section">
-            now playing
-            </div>
-
-            <div class="text-slice-section">
-            ${data.trackText}
-            </div>
-
-            <div class="text-slice-section music-controls">
-                <button class="music-button" id="playPauseButton">PAUSE</button>
-
-                <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value="100"
-                    class="volume-slider"
-                    id="volumeSlider"
-                >
-            </div>
-        `;
-    } else {
-        // 4-part text slices
-        element.innerHTML =
-            createSection(data.text1, data.link1) +
-            createSection(data.text2, data.link2) +
-            createSection(data.text3, data.link3) +
-            createSection(data.text4, data.link4);
-    }
-
-    return element;
+if (player) {
+    player.loop = true;
+    const savedVolume = parseFloat(localStorage.getItem('archiveVolume'));
+    player.volume = savedVolume >= 0 && savedVolume <= 1 ? savedVolume : 0.2;
 }
 
-function randomPosition() {
-    //Determine the maximum slots based on screen width
-    const maxLimit = window.innerWidth < 800 ? 4 : 10;
-    
-    const max = Math.min(maxLimit, gallery.children.length);
+// textslice
+const occupiedPositions = new Set();
 
+function insertSlice(side, html) {
+    const max = Math.min(window.innerWidth < 800 ? 4 : 10, gallery.children.length);
     let position;
     do {
         position = Math.floor(Math.random() * max) + 1;
-    } while (
-        occupiedPositions.has(position) &&
-        occupiedPositions.size < max
-    );
-
+    } while (occupiedPositions.has(position) && occupiedPositions.size < max);
     occupiedPositions.add(position);
-    return position;
+
+    const element = document.createElement('div');
+    element.className = `text-slice ${side}`;
+    element.innerHTML = html;
+    gallery.insertBefore(element, gallery.children[position] || null);
 }
 
-function insertSlice(element) {
+if (player) {
+    insertSlice('left', `
+        <div class="text-slice-section">now playing</div>
+        <div class="text-slice-section">${track.title} — ${track.artist}</div>
+        <div class="text-slice-section music-controls">
+            <button class="music-button" id="playPauseButton"></button>
+            <input type="range" min="0" max="100" class="volume-slider" id="volumeSlider">
+        </div>
+    `);
+}
 
-    const position =
-        randomPosition();
+const textSlices = [
+{% for slice in site.slices %}
+    {
+        side: {{ slice.side | default: "right" | jsonify }},
+        lines: [
+            [{{ slice.text_1 | jsonify }}, {{ slice.link_1 | jsonify }}],
+            [{{ slice.text_2 | jsonify }}, {{ slice.link_2 | jsonify }}],
+            [{{ slice.text_3 | jsonify }}, {{ slice.link_3 | jsonify }}],
+            [{{ slice.text_4 | jsonify }}, {{ slice.link_4 | jsonify }}]
+        ]
+    },
+{% endfor %}
+];
 
-    if (gallery.children[position]) {
+textSlices.forEach(({ side, lines }) => {
+    const html = lines
+        .filter(([text]) => text)
+        .map(([text, link]) => `<div class="text-slice-section">${
+            link ? `<a href="${link}" class="text-slice-link">${text}</a>` : text
+        }</div>`)
+        .join('');
 
-        gallery.insertBefore(
-            element,
-            gallery.children[position]
-        );
+    insertSlice(side, html);
+});
 
+// tags
+const exclusiveTags = ['photography', 'hidden'];
+const tagFrom = link => link.getAttribute('href').replace('?tag=', '').toLowerCase();
+
+let activeTags = ['art', 'design'];
+try {
+    const saved = JSON.parse(sessionStorage.getItem('archiveActiveTags'));
+    if (Array.isArray(saved) && saved.length) activeTags = saved;
+} catch {}
+
+let isFirstRender = true;
+
+function renderGallery() {
+    gallery.querySelectorAll('.image-slice').forEach(post => {
+        const tags = post.dataset.tags.split(',').map(tag => tag.trim().toLowerCase());
+        const hide = !activeTags.some(tag => tags.includes(tag));
+
+        if (isFirstRender) {
+            // Snap into place without animating
+            post.style.setProperty('--delay', '0s');
+            post.style.transitionDuration = '0s';
+            setTimeout(() => post.style.transitionDuration = '', 50);
+        } else if (hide !== post.classList.contains('hidden-slice')) {
+            post.style.setProperty('--delay', `${(Math.random() * 0.4).toFixed(2)}s`);
+        }
+
+        post.classList.toggle('hidden-slice', hide);
+    });
+
+    document.body.classList.add('tags-active');
+    document.querySelectorAll('a[href^="?tag="]').forEach(link => {
+        link.classList.toggle('active-tag', activeTags.includes(tagFrom(link)));
+    });
+
+    isFirstRender = false;
+}
+
+document.addEventListener('click', event => {
+    const link = event.target.closest('a[href^="?tag="]');
+    if (!link) return;
+    event.preventDefault();
+
+    link.classList.add('disable-hover');
+    link.addEventListener('mouseleave', () => link.classList.remove('disable-hover'), { once: true });
+
+    const tag = tagFrom(link);
+    const isActive = activeTags.includes(tag);
+    if (isActive && activeTags.length === 1) return;
+
+    if (exclusiveTags.includes(tag)) {
+        activeTags = [tag];
+    } else if (isActive) {
+        activeTags = activeTags.filter(t => t !== tag);
     } else {
-
-        gallery.appendChild(element);
-
+        activeTags = [...activeTags.filter(t => !exclusiveTags.includes(t)), tag];
     }
 
-}
+    sessionStorage.setItem('archiveActiveTags', JSON.stringify(activeTags));
+    renderGallery();
+});
 
-// ----------------------------------------
-// BUILD SLICES
-// ----------------------------------------
+renderGallery();
 
-textSlices
-    .filter(data => !data.isPlayer || hasTracks)
-    .map(createTextSlice)
-    .forEach(insertSlice);
+// player musica
+musicCheckbox.checked = localStorage.getItem('archiveMusicOn') !== 'false';
+musicCheckbox.addEventListener('change', () => {
+    localStorage.setItem('archiveMusicOn', musicCheckbox.checked);
+});
+document.getElementById('music-label').addEventListener('click', event => event.stopPropagation());
 
-applyTags();
+if (player) {
+    const button = document.getElementById('playPauseButton');
+    const slider = document.getElementById('volumeSlider');
 
-// ----------------------------------------
-// PLAYER CONTROLS
-// ----------------------------------------
+    const updateButton = () => {
+        const icon = player.paused
+            ? '<polygon points="6,3 20,12 6,21" />'
+            : '<rect x="5" y="3" width="5" height="18" /><rect x="14" y="3" width="5" height="18" />';
+        button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg>`;
+    };
 
-const volumeSlider =
-    document.getElementById(
-        'volumeSlider'
-    );
+    updateButton();
+    player.addEventListener('play', updateButton);
+    player.addEventListener('pause', updateButton);
 
-
-
-if (volumeSlider) {
-
-    volumeSlider.value =
-        player.volume * 100;
-
-    volumeSlider.addEventListener(
-        'input',
-        () => {
-
-            player.volume =
-                volumeSlider.value / 100;
-
-            localStorage.setItem(
-                'archiveVolume',
-                player.volume
-            );
-
-        }
-    );
-
-}
-
-const playPauseButton =
-    document.getElementById('playPauseButton');
-
-function updatePlayPauseButton() {
-    playPauseButton.innerHTML = player.paused
-        ? `
-            <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                focusable="false"
-            >
-                <polygon points="6,3 20,12 6,21" />
-            </svg>
-        `
-        : `
-            <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                focusable="false"
-            >
-                <rect x="5" y="3" width="5" height="18" />
-                <rect x="14" y="3" width="5" height="18" />
-            </svg>
-        `;
-}
-
-if (playPauseButton) {
-
-    updatePlayPauseButton();
-
-    playPauseButton.addEventListener('click', async () => {
-
-        if (player.paused) {
-            await player.play();
-        } else {
-            player.pause();
-        }
-
-        updatePlayPauseButton();
-
+    button.addEventListener('click', () => {
+        const shouldPlay = player.paused;
+        sessionStorage.setItem('archivePaused', !shouldPlay);
+        if (shouldPlay) player.play().catch(console.log);
+        else player.pause();
     });
 
-    player.addEventListener('play', updatePlayPauseButton);
-    player.addEventListener('pause', updatePlayPauseButton);
-}
-    
-
-
-// ----------------------------------------
-// MUSIC CHECKBOX (play if checked)
-// ----------------------------------------
-
-const musicCheckbox = document.getElementById('music-checkbox');
-const musicLabel = document.getElementById('music-label');
-
-let musicOn = localStorage.getItem('archiveMusicOn');
-if (musicOn === null) {
-    musicOn = true;             
-} else {
-    musicOn = (musicOn === 'true');
-}
-
-if (musicCheckbox) {
-    musicCheckbox.checked = musicOn;
-
-    musicCheckbox.addEventListener('change', () => {
-        musicOn = musicCheckbox.checked;
-        localStorage.setItem('archiveMusicOn', musicOn);
+    slider.value = player.volume * 100;
+    slider.addEventListener('input', () => {
+        player.volume = slider.value / 100;
+        localStorage.setItem('archiveVolume', player.volume);
     });
 }
 
-if (musicLabel) {
-    musicLabel.addEventListener('click', (e) => {
-        e.stopPropagation();
-    });
-}
+// botao de play da override a checkbox do overlay
+function startMusicIfAllowed() {
+    if (!player) return;
+    const paused = sessionStorage.getItem('archivePaused');
 
-async function startMusicIfAllowed() {
-    if (musicOn && player) {
-        try {
-            await player.play();
-        } catch (err) {
-            console.log(err);
-        }
+    if (paused === null ? musicCheckbox.checked : paused === 'false') {
+        player.play().catch(console.log);
+    } else {
+        player.pause();
     }
 }
 
-// ----------------------------------------
-// INTRO OVERLAY
-// ----------------------------------------
+// scroll trackpad e mouse horizontal
+gallery.addEventListener('wheel', event => {
+    event.preventDefault();
+    const { deltaX, deltaY } = event;
+    gallery.scrollLeft += Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+}, { passive: false });
 
-const overlay = document.getElementById('intro-overlay');
-const hasEntered = sessionStorage.getItem('archiveEntered');
-
-let horizontalScrollEnabled = false;
-
-function enableHorizontalScroll() {
-    // This is called from several places, so only attach the listener once
-    if (horizontalScrollEnabled) return;
-    horizontalScrollEnabled = true;
-
-    gallery.addEventListener(
-        'wheel',
-        (event) => {
-            event.preventDefault();
-            // Follow whichever axis the user is scrolling most (trackpad swipes)
-            const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-                ? event.deltaX
-                : event.deltaY;
-            gallery.scrollLeft += delta;
-        },
-        { passive: false }
-    );
+// overlay
+function skipIntro() {
+    overlay.remove();
+    startMusicIfAllowed();
 }
 
-async function enterArchive() {
-    sessionStorage.setItem('archiveEntered', 'true');
-
-    // Start playback right away (no await, so a slow audio load can't delay the overlay)
-    startMusicIfAllowed();
-
-    enableHorizontalScroll();
-
-    overlay.classList.add('hidden');
-
-    setTimeout(() => {
-        overlay.remove();
-    }, 1200);
-}
-
-if (hasEntered) {
-    if (overlay) overlay.remove();
-    enableHorizontalScroll();
-    startMusicIfAllowed();
+if (sessionStorage.getItem('archiveEntered')) {
+    skipIntro();
 } else {
-    overlay.addEventListener('click', enterArchive);
-}
-
-window.addEventListener('pageshow', () => {
-    if (sessionStorage.getItem('archiveEntered')) {
-        if (overlay) overlay.remove();
-        enableHorizontalScroll();
+    overlay.addEventListener('click', () => {
+        sessionStorage.setItem('archiveEntered', 'true');
         startMusicIfAllowed();
-    }
-});
-
-// ----------------------------------------
-// IMAGE FADE-IN ON LOAD
-// ----------------------------------------
-
-document.addEventListener("DOMContentLoaded", () => {
-    const galleryImages = document.querySelectorAll('.gallery-grid img');
-    
-    galleryImages.forEach(img => {
-        // If the image is already cached by the browser, it might load instantly.
-        // We check img.complete to ensure cached images still get the class.
-        if (img.complete) {
-            img.classList.add('loaded');
-        } else {
-            // Otherwise, wait for the actual load event
-            img.addEventListener('load', () => {
-                img.classList.add('loaded');
-            });
-        }
+        overlay.classList.add('hidden');
+        setTimeout(() => overlay.remove(), 1200);
     });
+}
+
+window.addEventListener('pageshow', event => {
+    if (event.persisted && sessionStorage.getItem('archiveEntered')) skipIntro();
 });
 
+// fade-in
+gallery.querySelectorAll('img').forEach(img => {
+    if (img.complete) img.classList.add('loaded');
+    else img.addEventListener('load', () => img.classList.add('loaded'), { once: true });
+});
 </script>
 
